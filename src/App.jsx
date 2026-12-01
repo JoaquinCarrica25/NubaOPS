@@ -15,6 +15,7 @@ import Pendientes from "./pages/Pendientes.jsx";
 import Incidencias from "./pages/Incidencias.jsx";
 import Calendario from "./pages/Calendario.jsx";
 import Historial from "./pages/Historial.jsx";
+import RevisionLimpieza from "./pages/RevisionLimpieza.jsx";
 import Ajustes from "./pages/Ajustes.jsx";
 
 function Marca() {
@@ -100,6 +101,7 @@ export default function App() {
         <Route path="/pendientes" element={<Pendientes />} />
         <Route path="/incidencias" element={<Incidencias />} />
         <Route path="/calendario" element={<Calendario />} />
+        <Route path="/revision-limpieza" element={<RevisionLimpieza />} />
         <Route path="/historial" element={<Historial />} />
         <Route path="/ajustes" element={<Ajustes />} />
         <Route path="*" element={<Navigate to="/" replace />} />
