@@ -11,6 +11,7 @@ import {
   AlertTriangle,
   BellRing,
   CalendarDays,
+  Sparkles,
   History,
   Menu,
   X,
@@ -29,11 +30,14 @@ const NAV = [
   { to: "/pendientes", label: "Pendientes", icon: BellRing },
   { to: "/incidencias", label: "Incidencias", icon: AlertTriangle },
   { to: "/calendario", label: "Calendario", icon: CalendarDays },
+  { to: "/revision-limpieza", label: "Revisión de Limpieza", icon: Sparkles },
   { to: "/historial", label: "Historial", icon: History },
 ];
 
 // En móvil, 5 pestañas principales abajo
-const NAV_MOVIL = NAV.filter((n) => n.to !== "/historial" && n.to !== "/rondas");
+const NAV_MOVIL = NAV.filter(
+  (n) => n.to !== "/historial" && n.to !== "/rondas" && n.to !== "/revision-limpieza"
+);
 
 const TITULOS = {
   "/": ["Inicio", "El estado real de la casa, de un vistazo"],
@@ -42,6 +46,7 @@ const TITULOS = {
   "/pendientes": ["Pendientes", "Alarmas del checklist que hay que resolver"],
   "/incidencias": ["Incidencias", "Lo que está roto y quién lo arregla"],
   "/calendario": ["Calendario", "Ocupación y reservas"],
+  "/revision-limpieza": ["Revisión de Limpieza", "Revisión de cada apartamento tras la limpieza"],
   "/historial": ["Historial", "Comprobaciones y reparaciones"],
   "/ajustes": ["Ajustes", "Equipo, capacidad de los pisos y datos"],
 };
