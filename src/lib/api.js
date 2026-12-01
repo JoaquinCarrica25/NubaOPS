@@ -26,16 +26,20 @@ function push(promesa) {
 
 export async function cargarTodo() {
   if (!supabase) return;
-  const [a, t, v, av, r] = await Promise.all([
+  const [a, t, v, av, r, rl] = await Promise.all([
     supabase.from("apartamentos").select("id,nombre,slug,capacidad").order("created_at"),
     supabase.from("tareas").select("*"),
     supabase.from("verificaciones").select("*").order("fecha", { ascending: false }).limit(500),
     supabase.from("averias").select("*").order("fecha_apertura", { ascending: false }),
     supabase.from("reservas").select("*").order("fecha_entrada"),
+    supabase.from("revisiones_limpieza").select("*").order("fecha", { ascending: false }).limit(1000),
   ]);
 
   const error = a.error || t.error || v.error || av.error || r.error;
   if (error) throw new Error(error.message);
+
+  // Si la tabla revisiones_limpieza aún no existe, la app sigue funcionando
+  if (rl.error) console.warn("revisiones_limpieza:", rl.error.message);
 
   const bonito = new Map(APARTAMENTOS.map((x) => [x.id, x.nombre]));
   const orden = new Map(APARTAMENTOS.map((x, i) => [x.id, i]));
@@ -55,6 +59,7 @@ export async function cargarTodo() {
     verificaciones: v.data || [],
     incidencias: av.data || [],
     reservas: r.data || [],
+    revisiones_limpieza: rl.error ? [] : rl.data || [],
   });
 }
 
@@ -67,6 +72,7 @@ export const tareasDe = (aptoId) => getDb().tareas.filter((t) => t.apartamento_i
 export const incidencias = () => getDb().incidencias;
 export const reservas = () => getDb().reservas;
 export const verificaciones = () => getDb().verificaciones || [];
+export const revisionesLimpieza = () => getDb().revisiones_limpieza || [];
 
 export function ocupacion(aptoId) {
   const ahora = Date.now();
@@ -223,6 +229,162 @@ export function volverAPendiente(tareaId) {
           updated_at: new Date().toISOString(),
         })
         .eq("id", tareaId)
+    );
+  }
+}
+
+// --- Edición de una comprobación (solo admin, desde la interfaz) ---
+// cambios: { fecha (ISO), responsable, notas, resultado: "ok"|"fallo"|"no_aplica", patron_accion }
+// Sobrescribe la fila directamente: no deja marca ni historial de cambios.
+export function editarVerificacion(id, cambios = {}) {
+  let v = null;
+  let t = null;
+  let sincronizada = false;
+
+  commit((db) => {
+    v = (db.verificaciones || []).find((x) => x.id === id) || null;
+    if (!v) return;
+
+    if (cambios.fecha) v.fecha = cambios.fecha;
+    if (cambios.responsable !== undefined) v.responsable = cambios.responsable;
+    if (cambios.notas !== undefined) v.notas = cambios.notas;
+
+    const esResolucion = v.tipo === "resolucion";
+    if (!esResolucion && cambios.resultado) {
+      const res = cambios.resultado;
+      v.no_aplica = res === "no_aplica";
+      v.funciona = res === "no_aplica" ? null : res === "ok";
+      v.patron_accion = res === "fallo" ? String(cambios.patron_accion || "").trim() : "";
+    }
+
+    // Si es la última comprobación del punto, la tarea refleja lo mismo
+    if (esResolucion) return;
+    t = db.tareas.find((x) => x.id === v.tarea_id) || null;
+    if (!t) return;
+    const ultima = db.verificaciones
+      .filter((x) => x.tarea_id === t.id && x.tipo !== "resolucion")
+      .sort((a, b) => new Date(b.fecha) - new Date(a.fecha))[0];
+    if (!ultima || ultima.id !== v.id) return;
+
+    sincronizada = true;
+    const d = new Date(v.fecha).toISOString();
+    t.fecha = d.slice(0, 10);
+    t.hora = d.slice(11, 16);
+    t.responsable = v.responsable;
+    t.notas = v.notas;
+    t.estado = v.no_aplica ? "no_aplica" : "completada";
+    t.no_aplica = Boolean(v.no_aplica);
+    t.funciona = v.funciona;
+
+    const conFallo = v.funciona === false;
+    if (!conFallo) {
+      t.accion_abierta = false;
+      t.accion = "";
+      t.accion_desde = null;
+      t.patron_accion = "";
+    } else if (v.patron_accion) {
+      t.patron_accion = v.patron_accion;
+      t.accion = v.patron_accion;
+      if (!t.accion_abierta) {
+        t.accion_abierta = true;
+        t.accion_desde = d;
+      }
+    }
+  });
+
+  if (!v) return;
+
+  push(
+    supabase
+      .from("verificaciones")
+      .update({
+        fecha: v.fecha,
+        responsable: v.responsable,
+        notas: v.notas,
+        funciona: v.funciona,
+        no_aplica: v.no_aplica,
+        patron_accion: v.patron_accion,
+      })
+      .eq("id", id)
+  );
+
+  if (sincronizada && t) {
+    push(
+      supabase
+        .from("tareas")
+        .update({
+          estado: t.estado,
+          funciona: t.funciona,
+          no_aplica: t.no_aplica,
+          fecha: t.fecha,
+          hora: t.hora,
+          responsable: t.responsable,
+          notas: t.notas,
+          patron_accion: t.patron_accion,
+          accion: t.accion,
+          accion_abierta: t.accion_abierta,
+          accion_desde: t.accion_desde,
+          updated_at: new Date(v.fecha).toISOString(),
+        })
+        .eq("id", t.id)
+    );
+  }
+}
+
+// --- Revisión de limpieza -----------------------------------
+// datos: { apartamento_id, responsable, fecha (ISO), notas, reportar, urgencia }
+export function registrarRevisionLimpieza(datos) {
+  const nota = String(datos.notas || "").trim();
+  let incidencia_id = null;
+
+  if (datos.reportar && nota) {
+    incidencia_id = crearIncidencia({
+      apartamento_id: datos.apartamento_id,
+      descripcion: `Revisión de limpieza: ${nota}`,
+      urgencia: datos.urgencia || "media",
+      responsable: datos.responsable || "",
+    });
+  }
+
+  const fila = {
+    id: crypto.randomUUID(),
+    apartamento_id: datos.apartamento_id,
+    fecha: datos.fecha || new Date().toISOString(),
+    responsable: datos.responsable || "",
+    notas: nota,
+    hay_reporte: Boolean(datos.reportar),
+    incidencia_id,
+  };
+
+  commit((db) => {
+    db.revisiones_limpieza = [fila, ...(db.revisiones_limpieza || [])];
+  });
+  push(supabase.from("revisiones_limpieza").insert(fila));
+  return fila.id;
+}
+
+// Solo admin desde la interfaz. Sobrescribe sin dejar rastro.
+export function editarRevisionLimpieza(id, cambios = {}) {
+  let fila = null;
+  commit((db) => {
+    fila = (db.revisiones_limpieza || []).find((x) => x.id === id) || null;
+    if (!fila) return;
+    if (cambios.fecha) fila.fecha = cambios.fecha;
+    if (cambios.responsable !== undefined) fila.responsable = cambios.responsable;
+    if (cambios.notas !== undefined) fila.notas = cambios.notas;
+    if (cambios.hay_reporte !== undefined) fila.hay_reporte = Boolean(cambios.hay_reporte);
+  });
+  if (fila) {
+    push(
+      supabase
+        .from("revisiones_limpieza")
+        .update({
+          fecha: fila.fecha,
+          responsable: fila.responsable,
+          notas: fila.notas,
+          hay_reporte: fila.hay_reporte,
+        })
+        .eq("id", id)
     );
   }
 }
