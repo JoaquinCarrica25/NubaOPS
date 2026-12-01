@@ -66,6 +66,7 @@ export function crearDemo() {
     verificaciones: [],
     incidencias: [],
     reservas: [],
+    revisiones_limpieza: [],
     historial: [],
   };
 }
@@ -106,6 +107,7 @@ export function hidratar(datos) {
     verificaciones: datos.verificaciones || [],
     incidencias: datos.incidencias || [],
     reservas: datos.reservas || [],
+    revisiones_limpieza: datos.revisiones_limpieza || [],
     historial: [],
   };
   persistir();
