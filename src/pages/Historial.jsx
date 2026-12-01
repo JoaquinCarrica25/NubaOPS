@@ -8,12 +8,24 @@ import {
   CheckCircle2,
   ClipboardCheck,
   History as HistoryIcon,
+  Pencil,
   ShieldCheck,
   Wallet,
 } from "lucide-react";
 import { useDb } from "../hooks/useNuba.js";
+import { useSession } from "../context/SessionContext.jsx";
 import { resumenApartamento } from "../lib/api.js";
-import { Card, EmptyState, Pill, Progress, Segmented, Stat, cx } from "../components/ui.jsx";
+import {
+  Card,
+  EmptyState,
+  IconButton,
+  Pill,
+  Progress,
+  Segmented,
+  Stat,
+  cx,
+} from "../components/ui.jsx";
+import EditarRevision from "../components/EditarRevision.jsx";
 import { diasDesde, euros, fechaHora, hace } from "../lib/format.js";
 
 function duracion(apertura, cierre) {
@@ -27,7 +39,9 @@ function duracion(apertura, cierre) {
 
 export default function Historial() {
   const db = useDb();
+  const { esAdmin } = useSession();
   const [vista, setVista] = useState("comprobaciones");
+  const [editando, setEditando] = useState(null);
 
   const resueltas = useMemo(
     () =>
@@ -142,6 +156,11 @@ export default function Historial() {
                       ? "Fallo"
                       : "OK"}
                   </Pill>
+                  {esAdmin && (
+                    <IconButton label="Editar" className="h-8 w-8" onClick={() => setEditando(v)}>
+                      <Pencil size={14} />
+                    </IconButton>
+                  )}
                 </li>
               ))}
             </ul>
@@ -264,6 +283,8 @@ export default function Historial() {
           </ul>
         </Card>
       )}
+
+      <EditarRevision tipo="verificacion" registro={editando} onClose={() => setEditando(null)} />
     </div>
   );
 }
