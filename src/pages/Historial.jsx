@@ -8,14 +8,15 @@ import {
   CheckCircle2,
   ClipboardCheck,
   History as HistoryIcon,
+  ListChecks,
   Pencil,
-  ShieldCheck,
   Wallet,
 } from "lucide-react";
 import { useDb } from "../hooks/useNuba.js";
 import { useSession } from "../context/SessionContext.jsx";
 import { resumenApartamento } from "../lib/api.js";
 import {
+  Button,
   Card,
   EmptyState,
   IconButton,
@@ -26,6 +27,7 @@ import {
   cx,
 } from "../components/ui.jsx";
 import EditarRevision from "../components/EditarRevision.jsx";
+import EditarVarias from "../components/EditarVarias.jsx";
 import { diasDesde, euros, fechaHora, hace } from "../lib/format.js";
 
 function duracion(apertura, cierre) {
@@ -42,6 +44,9 @@ export default function Historial() {
   const { esAdmin } = useSession();
   const [vista, setVista] = useState("comprobaciones");
   const [editando, setEditando] = useState(null);
+  const [modoSel, setModoSel] = useState(false);
+  const [seleccion, setSeleccion] = useState(() => new Set());
+  const [editandoVarias, setEditandoVarias] = useState(false);
 
   const resueltas = useMemo(
     () =>
@@ -73,8 +78,22 @@ export default function Historial() {
     [db]
   );
 
-  const conChecklist = revisiones.filter((r) => r.tieneChecklist);
   const aptoDe = (id) => db.apartamentos.find((a) => a.id === id);
+
+  const alternar = (id) =>
+    setSeleccion((prev) => {
+      const nuevo = new Set(prev);
+      if (nuevo.has(id)) nuevo.delete(id);
+      else nuevo.add(id);
+      return nuevo;
+    });
+
+  const salirSeleccion = () => {
+    setModoSel(false);
+    setSeleccion(new Set());
+  };
+
+  const idsSeleccion = comprobaciones.filter((v) => seleccion.has(v.id)).map((v) => v.id);
 
   return (
     <div className="space-y-4">
@@ -87,7 +106,10 @@ export default function Historial() {
       <div className="no-scrollbar overflow-x-auto">
         <Segmented
           value={vista}
-          onChange={setVista}
+          onChange={(v) => {
+            setVista(v);
+            salirSeleccion();
+          }}
           options={[
             { value: "comprobaciones", label: "Comprobaciones", count: comprobaciones.length },
             { value: "reparaciones", label: "Reparaciones", count: resueltas.length },
@@ -97,75 +119,121 @@ export default function Historial() {
       </div>
 
       {vista === "comprobaciones" && (
-        <Card className="overflow-hidden">
-          {comprobaciones.length === 0 ? (
-            <EmptyState
-              icon={ClipboardCheck}
-              title="Aún no hay comprobaciones"
-              text="Cada vez que repases un piso, aquí queda quién lo hizo, cuándo y con qué resultado."
-            />
-          ) : (
-            <ul className="divide-y divide-line">
-              {comprobaciones.map((v) => (
-                <li key={v.id} className="flex items-center gap-3 px-4 py-2.5">
-                  <span
-                    className={cx(
-                      "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg",
-                      v.tipo === "resolucion"
-                        ? "bg-ok-soft text-ok"
-                        : v.no_aplica
-                        ? "bg-canvas text-ink-3"
-                        : v.funciona === false
-                        ? "bg-bad-soft text-bad"
-                        : "bg-ok-soft text-ok"
-                    )}
+        <>
+          {esAdmin && comprobaciones.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                variant={modoSel ? "soft" : "outline"}
+                onClick={() => (modoSel ? salirSeleccion() : setModoSel(true))}
+              >
+                <ListChecks size={14} />
+                {modoSel ? "Cancelar selección" : "Seleccionar"}
+              </Button>
+              {modoSel && (
+                <>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setSeleccion(new Set(comprobaciones.map((v) => v.id)))}
                   >
-                    {v.tipo === "resolucion" ? <CheckCircle2 size={14} /> : <ClipboardCheck size={14} />}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-x-2">
-                      <p className="truncate text-[13px] font-semibold text-ink">
-                        {aptoDe(v.apartamento_id)?.nombre}
-                      </p>
-                      <span className="truncate text-[12px] text-ink-2">{v.nombre}</span>
-                    </div>
-                    <p className="text-[11px] text-ink-3">
-                      {fechaHora(v.fecha)} · {v.responsable || "—"}
-                      {v.notas ? ` · ${v.notas}` : ""}
-                    </p>
-                    {v.tipo === "resolucion" && v.notas && (
-                      <p className="text-[11px] text-ok">Resuelto: {v.notas}</p>
-                    )}
-                  </div>
-                  <Pill
-                    tone={
-                      v.tipo === "resolucion"
-                        ? "ok"
-                        : v.no_aplica
-                        ? "neutral"
-                        : v.funciona === false
-                        ? "bad"
-                        : "ok"
-                    }
-                  >
-                    {v.tipo === "resolucion"
-                      ? "Resuelto"
-                      : v.no_aplica
-                      ? "No aplica"
-                      : v.funciona === false
-                      ? "Fallo"
-                      : "OK"}
-                  </Pill>
-                  {esAdmin && (
-                    <IconButton label="Editar" className="h-8 w-8" onClick={() => setEditando(v)}>
-                      <Pencil size={14} />
-                    </IconButton>
-                  )}
-                </li>
-              ))}
-            </ul>
+                    Todas
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => setSeleccion(new Set())}>
+                    Ninguna
+                  </Button>
+                </>
+              )}
+            </div>
           )}
-        </Card>
+
+          <Card className="overflow-hidden">
+            {comprobaciones.length === 0 ? (
+              <EmptyState
+                icon={ClipboardCheck}
+                title="Aún no hay comprobaciones"
+                text="Cada vez que repases un piso, aquí queda quién lo hizo, cuándo y con qué resultado."
+              />
+            ) : (
+              <ul className="divide-y divide-line">
+                {comprobaciones.map((v) => (
+                  <li
+                    key={v.id}
+                    onClick={modoSel ? () => alternar(v.id) : undefined}
+                    className={cx(
+                      "flex items-center gap-3 px-4 py-2.5",
+                      modoSel && "cursor-pointer",
+                      modoSel && seleccion.has(v.id) && "bg-accent-soft"
+                    )}
+                  >
+                    {modoSel && (
+                      <input
+                        type="checkbox"
+                        checked={seleccion.has(v.id)}
+                        onChange={() => alternar(v.id)}
+                        onClick={(e) => e.stopPropagation()}
+                        className="h-4 w-4 shrink-0 rounded border-line"
+                      />
+                    )}
+                    <span
+                      className={cx(
+                        "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg",
+                        v.tipo === "resolucion"
+                          ? "bg-ok-soft text-ok"
+                          : v.no_aplica
+                          ? "bg-canvas text-ink-3"
+                          : v.funciona === false
+                          ? "bg-bad-soft text-bad"
+                          : "bg-ok-soft text-ok"
+                      )}
+                    >
+                      {v.tipo === "resolucion" ? <CheckCircle2 size={14} /> : <ClipboardCheck size={14} />}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-x-2">
+                        <p className="truncate text-[13px] font-semibold text-ink">
+                          {aptoDe(v.apartamento_id)?.nombre}
+                        </p>
+                        <span className="truncate text-[12px] text-ink-2">{v.nombre}</span>
+                      </div>
+                      <p className="text-[11px] text-ink-3">
+                        {fechaHora(v.fecha)} · {v.responsable || "—"}
+                        {v.notas ? ` · ${v.notas}` : ""}
+                      </p>
+                      {v.tipo === "resolucion" && v.notas && (
+                        <p className="text-[11px] text-ok">Resuelto: {v.notas}</p>
+                      )}
+                    </div>
+                    <Pill
+                      tone={
+                        v.tipo === "resolucion"
+                          ? "ok"
+                          : v.no_aplica
+                          ? "neutral"
+                          : v.funciona === false
+                          ? "bad"
+                          : "ok"
+                      }
+                    >
+                      {v.tipo === "resolucion"
+                        ? "Resuelto"
+                        : v.no_aplica
+                        ? "No aplica"
+                        : v.funciona === false
+                        ? "Fallo"
+                        : "OK"}
+                    </Pill>
+                    {esAdmin && !modoSel && (
+                      <IconButton label="Editar" className="h-8 w-8" onClick={() => setEditando(v)}>
+                        <Pencil size={14} />
+                      </IconButton>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        </>
       )}
 
       {vista === "reparaciones" && (
@@ -284,7 +352,25 @@ export default function Historial() {
         </Card>
       )}
 
+      {esAdmin && modoSel && idsSeleccion.length > 0 && (
+        <div className="fixed bottom-16 left-3 right-16 z-50 flex items-center gap-2 rounded-2xl bg-brand px-3 py-2 text-white shadow-float md:bottom-5 md:left-[268px] md:right-20">
+          <span className="flex-1 text-[13px] font-semibold">
+            {idsSeleccion.length} seleccionada{idsSeleccion.length === 1 ? "" : "s"}
+          </span>
+          <Button size="sm" variant="accent" onClick={() => setEditandoVarias(true)}>
+            Cambiar fecha
+          </Button>
+        </div>
+      )}
+
       <EditarRevision tipo="verificacion" registro={editando} onClose={() => setEditando(null)} />
+      {editandoVarias && (
+        <EditarVarias
+          ids={idsSeleccion}
+          onClose={() => setEditandoVarias(false)}
+          onHecho={salirSeleccion}
+        />
+      )}
     </div>
   );
 }
