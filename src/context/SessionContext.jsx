@@ -4,6 +4,7 @@
 
 import { createContext, useContext, useState } from "react";
 import { RESPONSABLES } from "../lib/seed.js";
+import { quitarReloj } from "../lib/reloj.js";
 
 // ---- CONTRASEÑA DEL ADMIN: cámbiala aquí ---------------------
 export const ADMIN_NAME = "Joaquín";
@@ -53,6 +54,7 @@ export function SessionProvider({ children }) {
   };
 
   const salir = () => {
+    quitarReloj();
     setPerfilState(null);
     try {
       localStorage.removeItem(KEY);
