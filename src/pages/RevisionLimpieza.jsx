@@ -2,7 +2,7 @@
 // Nuba Ops — Revisión de Limpieza
 // ============================================================
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { AlertTriangle, CheckCircle2, Pencil, Sparkles } from "lucide-react";
 import { useDb } from "../hooks/useNuba.js";
 import { useSession } from "../context/SessionContext.jsx";
@@ -10,6 +10,7 @@ import { useToast } from "../context/ToastContext.jsx";
 import { registrarRevisionLimpieza } from "../lib/api.js";
 import { URGENCIAS } from "../lib/seed.js";
 import { aInputs, deInputs } from "../lib/fechas.js";
+import { ahora, ahoraISO, getOffset, subscribeReloj } from "../lib/reloj.js";
 import { fechaHora, hace } from "../lib/format.js";
 import { Button, Card, EmptyState, Field, IconButton, Pill, Segmented, Sheet, Stat } from "../components/ui.jsx";
 import EditarRevision from "../components/EditarRevision.jsx";
@@ -17,10 +18,10 @@ import EditarRevision from "../components/EditarRevision.jsx";
 function FormRevision({ apto, onClose }) {
   const { perfil, perfiles, esAdmin } = useSession();
   const { toast } = useToast();
-  const [ahora] = useState(() => aInputs(new Date().toISOString()));
+  const [inicio] = useState(() => aInputs(ahoraISO()));
   const [responsable, setResponsable] = useState(perfil || perfiles[0]);
-  const [fecha, setFecha] = useState(ahora.fecha);
-  const [hora, setHora] = useState(ahora.hora);
+  const [fecha, setFecha] = useState(inicio.fecha);
+  const [hora, setHora] = useState(inicio.hora);
   const [notas, setNotas] = useState("");
   const [reportar, setReportar] = useState(false);
   const [urgencia, setUrgencia] = useState("media");
@@ -33,7 +34,7 @@ function FormRevision({ apto, onClose }) {
     registrarRevisionLimpieza({
       apartamento_id: apto.id,
       responsable,
-      fecha: esAdmin ? deInputs(fecha, hora) : new Date().toISOString(),
+      fecha: esAdmin ? deInputs(fecha, hora) : undefined,
       notas,
       reportar,
       urgencia,
@@ -116,12 +117,13 @@ function FormRevision({ apto, onClose }) {
 export default function RevisionLimpieza() {
   const db = useDb();
   const { esAdmin } = useSession();
+  const offset = useSyncExternalStore(subscribeReloj, getOffset);
   const [filtro, setFiltro] = useState("todos");
   const [aptoSel, setAptoSel] = useState(null);
   const [editando, setEditando] = useState(null);
 
   const filas = useMemo(() => {
-    const hoy = new Date().toDateString();
+    const hoy = ahora().toDateString();
     const todas = db.revisiones_limpieza || [];
     return db.apartamentos.map((a) => {
       const lista = todas
@@ -135,7 +137,8 @@ export default function RevisionLimpieza() {
         hoy: Boolean(ultima && new Date(ultima.fecha).toDateString() === hoy),
       };
     });
-  }, [db.apartamentos, db.revisiones_limpieza]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [db.apartamentos, db.revisiones_limpieza, offset]);
 
   const revisadosHoy = filas.filter((f) => f.hoy).length;
   const conReporte = filas.filter((f) => f.ultima?.hay_reporte).length;
