@@ -9,6 +9,8 @@ import { getDb, commit, subscribe, resetDemo, hidratar } from "./store.js";
 import { prepararImagen } from "./imagen.js";
 import { getSupabase } from "./supabase.js";
 import { itemsDe, ITEMS, APARTAMENTOS } from "./seed.js";
+import { ahoraISO } from "./reloj.js";
+import { aInputs, deInputs } from "./fechas.js";
 
 const supabase = getSupabase();
 export const MODO = supabase ? "supabase" : "demo";
@@ -118,7 +120,7 @@ export function resumenApartamento(aptoId) {
 // --- Registro de una comprobación ----------------------------
 // datos: { funciona, no_aplica, responsable, notas, patron_accion, foto_url }
 export function registrarVerificacion(tareaId, datos = {}) {
-  const ahora = new Date().toISOString();
+  const ahora = ahoraISO();
   let fila = null;
   let evento = null;
 
@@ -226,7 +228,7 @@ export function volverAPendiente(tareaId) {
           accion_abierta: false,
           accion: "",
           accion_desde: null,
-          updated_at: new Date().toISOString(),
+          updated_at: ahoraISO(),
         })
         .eq("id", tareaId)
     );
@@ -331,8 +333,26 @@ export function editarVerificacion(id, cambios = {}) {
   }
 }
 
+// Edición múltiple (solo admin). opciones: { fecha: "2026-11-28", hora: "10:00", soloDia, responsable }
+// Si soloDia es true, cada comprobación conserva su hora original.
+export function editarVariasVerificaciones(ids, opciones = {}) {
+  const { fecha, hora, soloDia, responsable } = opciones;
+  const lista = getDb().verificaciones || [];
+  ids.forEach((id) => {
+    const v = lista.find((x) => x.id === id);
+    if (!v) return;
+    const cambios = {};
+    if (fecha) {
+      const h = soloDia ? aInputs(v.fecha).hora : hora;
+      cambios.fecha = deInputs(fecha, h);
+    }
+    if (responsable) cambios.responsable = responsable;
+    editarVerificacion(id, cambios);
+  });
+}
+
 // --- Revisión de limpieza -----------------------------------
-// datos: { apartamento_id, responsable, fecha (ISO), notas, reportar, urgencia }
+// datos: { apartamento_id, responsable, fecha (ISO, opcional), notas, reportar, urgencia }
 export function registrarRevisionLimpieza(datos) {
   const nota = String(datos.notas || "").trim();
   let incidencia_id = null;
@@ -349,7 +369,7 @@ export function registrarRevisionLimpieza(datos) {
   const fila = {
     id: crypto.randomUUID(),
     apartamento_id: datos.apartamento_id,
-    fecha: datos.fecha || new Date().toISOString(),
+    fecha: datos.fecha || ahoraISO(),
     responsable: datos.responsable || "",
     notas: nota,
     hay_reporte: Boolean(datos.reportar),
@@ -397,7 +417,7 @@ export function pendientesAccion() {
 }
 
 export function resolverAccion(tareaId, { responsable = "", nota = "" } = {}) {
-  const ahora = new Date().toISOString();
+  const ahora = ahoraISO();
   let evento = null;
 
   commit((db) => {
@@ -453,7 +473,7 @@ export function actualizarTarea(id, patch) {
         .update({
           frecuencia: fila.frecuencia,
           nombre: fila.nombre,
-          updated_at: new Date().toISOString(),
+          updated_at: ahoraISO(),
         })
         .eq("id", id)
     );
@@ -549,7 +569,7 @@ export function crearIncidencia(data) {
     responsable: data.responsable || "",
     patron_accion: data.patron_accion || "",
     alerta_horas: data.alerta_horas || 48,
-    fecha_apertura: new Date().toISOString(),
+    fecha_apertura: ahoraISO(),
     fecha_cierre: null,
     quien_reparo: "",
     coste: 0,
@@ -575,7 +595,7 @@ export function actualizarIncidencia(id, patch) {
 export function resolverIncidencia(id, { quien_reparo, coste, observaciones, foto_url }) {
   const patch = {
     estado: "resuelta",
-    fecha_cierre: new Date().toISOString(),
+    fecha_cierre: ahoraISO(),
     quien_reparo: quien_reparo || "",
     coste: Number(coste) || 0,
     observaciones: observaciones || "",
