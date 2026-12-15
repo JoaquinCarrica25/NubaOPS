@@ -8,6 +8,7 @@ import { useSession } from "./context/SessionContext.jsx";
 import { MODO, cargarTodo } from "./lib/api.js";
 import PerfilGate from "./components/PerfilGate.jsx";
 import AppShell from "./components/AppShell.jsx";
+import RelojAdmin from "./components/RelojAdmin.jsx";
 import Inicio from "./pages/Inicio.jsx";
 import RondasHoy from "./pages/RondasHoy.jsx";
 import Prevencion from "./pages/Prevencion.jsx";
@@ -93,19 +94,22 @@ export default function App() {
   if (!perfil) return <PerfilGate />;
 
   return (
-    <Routes>
-      <Route element={<AppShell />}>
-        <Route index element={<Inicio />} />
-        <Route path="/rondas" element={<RondasHoy />} />
-        <Route path="/prevencion" element={<Prevencion />} />
-        <Route path="/pendientes" element={<Pendientes />} />
-        <Route path="/incidencias" element={<Incidencias />} />
-        <Route path="/calendario" element={<Calendario />} />
-        <Route path="/revision-limpieza" element={<RevisionLimpieza />} />
-        <Route path="/historial" element={<Historial />} />
-        <Route path="/ajustes" element={<Ajustes />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Route>
-    </Routes>
+    <>
+      <Routes>
+        <Route element={<AppShell />}>
+          <Route index element={<Inicio />} />
+          <Route path="/rondas" element={<RondasHoy />} />
+          <Route path="/prevencion" element={<Prevencion />} />
+          <Route path="/pendientes" element={<Pendientes />} />
+          <Route path="/incidencias" element={<Incidencias />} />
+          <Route path="/calendario" element={<Calendario />} />
+          <Route path="/revision-limpieza" element={<RevisionLimpieza />} />
+          <Route path="/historial" element={<Historial />} />
+          <Route path="/ajustes" element={<Ajustes />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Route>
+      </Routes>
+      <RelojAdmin />
+    </>
   );
 }
